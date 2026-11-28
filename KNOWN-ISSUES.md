@@ -70,3 +70,16 @@ Revisions reviewed: `atl-core` 0.30.0 (`5d7c6f22`), `atl-cli` 0.11.1 (`19f1ed35`
 - **Status:** reproduced 28.11.2026 with the pinned `atl-cli` 0.11.1: a test receipt with a fork carrying a pending
   attestation whose URI has its length prefix (33 bytes) is refused.
 - **Fix:** read the pending payload as length-prefixed bytes and validate the URI inside; keep accepting nothing else.
+
+## 7. Bitcoin OTS: operation results are computed without a size limit
+
+- **Where:** `src/core/ots/timestamp.rs` (deserialization executes the operations of the proof tree), `src/core/ots/op.rs`
+  (`Hexlify`, `Append`, `Prepend`).
+- **What:** the result of each OTS operation is computed with no bound on its size. `Hexlify` doubles its input, so a
+  short chain of `Hexlify` operations in a proof that binds to the receipt grows the digest exponentially and can
+  exhaust memory (on `wasm32` the address space) before any verdict on the anchor. OpenTimestamps limits operation
+  results to 4096 bytes.
+- **Status:** found 28.11.2026 by review of the browser checker; the pinned `atl-cli` 0.11.1 accepts a proof with eight
+  `Hexlify` doublings of a 32-byte digest (8192 bytes), which the OpenTimestamps limit forbids.
+- **Fix:** track the digest length along each branch during deserialization and reject any operation whose result
+  would exceed 4096 bytes, before computing it.
