@@ -1,7 +1,7 @@
 # Known issues to fix in the next releases
 
 Found by independent code review (Codex) while building a browser (WASM) receipt checker that must give the same
-results as `atl-cli verify`. The checker works around both issues on its side; `atl-core` and `atl-cli` are unchanged.
+results as `atl-cli verify`. The checker works around these issues on its side; `atl-core` and `atl-cli` are unchanged.
 Revisions reviewed: `atl-core` 0.30.0 (`5d7c6f22`), `atl-cli` 0.11.1 (`19f1ed35`).
 
 ## 1. Bitcoin OTS: an intermediate digest can be accepted as the final one
@@ -45,3 +45,16 @@ Revisions reviewed: `atl-core` 0.30.0 (`5d7c6f22`), `atl-cli` 0.11.1 (`19f1ed35`
   A correct root in capital letters is reported as a mismatch (anchor refuted), although the bytes are equal.
 - **Status:** reproduced 28.11.2026 by a test with the first source's root in capitals.
 - **Fix:** compare decoded bytes (or normalise case) in one place before the comparison.
+
+## 5. Bitcoin attestation block height is read without validation
+
+- **Where:** `src/core/ots/` (reading the payload of a Bitcoin attestation: the block height); used by `atl-cli`
+  online verification to choose the block whose header is fetched.
+- **What:** the height payload is decoded leniently: a value of 2^64 or more wraps (see issue 3), a payload whose last
+  byte still carries the continuation bit (unterminated) is accepted, and bytes after the end of the integer are
+  ignored. A malformed attestation can therefore point to a different block than the bytes say, or be accepted
+  although it is not well-formed.
+- **Status:** reproduced 28.11.2026 with the pinned `atl-cli` 0.11.1 on the `rd-full` test receipt and two others: all
+  three forms (overflow, unterminated, trailing bytes) are accepted.
+- **Fix:** require the payload to be exactly one complete LEB128 integer that fits in 64 bits, with nothing after it;
+  otherwise reject the attestation as an invalid proof.
