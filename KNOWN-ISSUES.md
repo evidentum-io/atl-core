@@ -83,3 +83,16 @@ Revisions reviewed: `atl-core` 0.30.0 (`5d7c6f22`), `atl-cli` 0.11.1 (`19f1ed35`
   `Hexlify` doublings of a 32-byte digest (8192 bytes), which the OpenTimestamps limit forbids.
 - **Fix:** track the digest length along each branch during deserialization and reject any operation whose result
   would exceed 4096 bytes, before computing it.
+
+## 8. Bitcoin OTS: attestation payloads are decoded leniently
+
+- **Where:** `src/core/ots/attestation.rs` (pending and unknown attestations).
+- **What:** (a) a pending attestation's URI is accepted without its inner length prefix and with characters outside the
+  OpenTimestamps URI alphabet; (b) an attestation payload longer than 8192 bytes (the OpenTimestamps limit, applied
+  before the tag is parsed) is read as `Unknown` and ignored. A proof that is not well-formed OpenTimestamps is
+  therefore accepted when another branch of it is a sound Bitcoin attestation. The anchored claim is still true; the
+  issue is format strictness and interoperability with other OpenTimestamps tools.
+- **Status:** found 28.11.2026 by review of the browser checker (static trace); not yet reproduced against the pinned
+  `atl-cli`.
+- **Fix:** decode the pending payload fully by the OpenTimestamps rules (length-prefixed URI, allowed alphabet) and
+  reject any attestation payload longer than 8192 bytes, for every tag, before parsing it.
