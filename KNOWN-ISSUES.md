@@ -13,7 +13,8 @@ Revisions reviewed: `atl-core` 0.30.0 (`5d7c6f22`), `atl-cli` 0.11.1 (`19f1ed35`
   attestation whose output is not 32 bytes (for example 33 bytes), that output is dropped, and the block header's
   Merkle root is compared with the previous, intermediate 32-byte digest. A chain whose real final value does not match
   the block can then be reported `Valid`, and the receipt `VALID` online.
-- **Status:** found by static trace (review 28.11.2026); not yet reproduced by a test in this repository.
+- **Status:** reproduced 28.11.2026 with the pinned `atl-cli` 0.11.1 online: the `rd-full` test receipt with the
+  operation bytes `f0 01 aa` inserted before the attestation is reported `valid`, anchor verified, `merkle_match: true`.
 - **Fix:** compare the header root with the actual final digest of the selected attestation, in one place; reject an
   attestation whose final digest is not exactly 32 bytes.
 
