@@ -58,3 +58,15 @@ Revisions reviewed: `atl-core` 0.30.0 (`5d7c6f22`), `atl-cli` 0.11.1 (`19f1ed35`
   three forms (overflow, unterminated, trailing bytes) are accepted.
 - **Fix:** require the payload to be exactly one complete LEB128 integer that fits in 64 bits, with nothing after it;
   otherwise reject the attestation as an invalid proof.
+
+## 6. Bitcoin OTS: a correct pending attestation makes a sound anchor refused
+
+- **Where:** `src/core/ots/` (reading the payload of a pending attestation); used by `atl-cli` verification of the
+  anchor's proof.
+- **What:** in the OpenTimestamps format the payload of a pending attestation is the calendar URI prefixed with its
+  own length (varbytes). `atl-core` reads the payload as a bare URI, so a well-formed pending branch next to the
+  Bitcoin attestation fails URI validation, and the whole anchor is reported invalid although its Bitcoin branch is
+  sound.
+- **Status:** reproduced 28.11.2026 with the pinned `atl-cli` 0.11.1: a test receipt with a fork carrying a pending
+  attestation whose URI has its length prefix (33 bytes) is refused.
+- **Fix:** read the pending payload as length-prefixed bytes and validate the URI inside; keep accepting nothing else.
