@@ -28,3 +28,20 @@ Revisions reviewed: `atl-core` 0.30.0 (`5d7c6f22`), `atl-cli` 0.11.1 (`19f1ed35`
 - **Status:** reproduced (review 27–28.11.2026): on `wasm32` a proof with version `4294967297` was accepted where
   `atl-cli` on 64-bit reports `bitcoin_ots_proof_invalid`.
 - **Fix:** decode into `u64` with explicit range checks before any narrowing, on every read path.
+
+## 3. OTS LEB128 integers of 2^64 or more wrap silently
+
+- **Where:** `src/core/ots/ser.rs` (the LEB128 reader).
+- **What:** the reader does not detect overflow past 64 bits; the high bits are dropped, so an encoded integer of 2^64
+  or more is read as a small value (for example a version encoded as `0x81 0x80×8 0x02` reads as 1) and the proof is
+  accepted on 64-bit builds as well.
+- **Status:** reproduced 28.11.2026 against the pinned `atl-cli` 0.11.1.
+- **Fix:** reject any LEB128 value that does not fit in 64 bits (and range-check before narrowing, see issue 2).
+
+## 4. Explorer Merkle root compared as text, case-sensitively
+
+- **Where:** `atl-core` root comparison used by `atl-cli` online Bitcoin verification.
+- **What:** the Merkle root returned by a block explorer is compared as a string with the proof's lowercase hex root.
+  A correct root in capital letters is reported as a mismatch (anchor refuted), although the bytes are equal.
+- **Status:** reproduced 28.11.2026 by a test with the first source's root in capitals.
+- **Fix:** compare decoded bytes (or normalise case) in one place before the comparison.
