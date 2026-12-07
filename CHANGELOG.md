@@ -4,6 +4,36 @@ All notable changes to `atl-core` are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this crate
 follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.31.0]
+
+### Changed (breaking)
+
+- `ed25519-dalek` is now version 3. `CheckpointVerifier::new` takes an
+  `ed25519_dalek::VerifyingKey` of that version, so callers must move to
+  `ed25519-dalek` 3 as well. The checkpoint wire format and the `key_id`
+  computation are unchanged.
+- ECDSA verification for RFC 3161 tokens (P-256 and P-384) moved to `ecdsa`
+  0.17, `p256` 0.14 and `p384` 0.14. Verification results are unchanged; the
+  CMS/X.509 parsing stack (`cms`, `x509-cert`, `x509-tsp`, `der`) is
+  unchanged, and the two RustCrypto lines are bridged through bytes only.
+- The crate-wide `#![allow(clippy::multiple_crate_versions)]` is removed; the
+  duplicate versions Clippy reports are allowed one by one in `clippy.toml`.
+
+### Security
+
+- Closes RUSTSEC-2026-0620 (`curve25519-dalek`) and RUSTSEC-2026-0387
+  (`crypto-bigint`) by moving off the affected releases.
+- Raises the `serde_json` floor to 1.0.157, closing RUSTSEC-2026-0650 and
+  RUSTSEC-2026-0649 (stack overflow and `RawValue` validation on untrusted
+  input). The lockfile also moves off the yanked `pin-project-lite` 0.2.17.
+
+### Added
+
+- Known-answer test pinning the RFC 8032 TEST 1 vector, the `key_id`, and a
+  checkpoint signature computed with ed25519-dalek 2.
+- A unit test that verifies an ECDSA P-256 signature and rejects a tampered
+  one through `verify_signature`.
+
 ## [0.30.0]
 
 ### `Step::serialize` refuses a step it cannot encode instead of panicking

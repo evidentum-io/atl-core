@@ -450,8 +450,17 @@ impl CheckpointVerifier {
     ///
     /// Returns error if signature verification fails.
     pub fn verify(&self, blob: &[u8; CHECKPOINT_BLOB_SIZE], signature: &[u8; 64]) -> AtlResult<()> {
+        self.verify_message(blob, signature)
+    }
+
+    /// The single Ed25519 verification operation behind [`Self::verify`]:
+    /// converts the signature bytes, verifies, and maps the failure to
+    /// [`AtlError::SignatureInvalid`]. Private, so the public API stays tied
+    /// to the 98-byte checkpoint blob; known-answer tests use it to run
+    /// arbitrary messages through the same code.
+    fn verify_message(&self, message: &[u8], signature: &[u8; 64]) -> AtlResult<()> {
         let sig = Signature::from_bytes(signature);
-        self.verifying_key.verify(blob, &sig).map_err(|_| AtlError::SignatureInvalid)
+        self.verifying_key.verify(message, &sig).map_err(|_| AtlError::SignatureInvalid)
     }
 }
 
@@ -608,6 +617,52 @@ pub fn parse_signature(s: &str) -> AtlResult<[u8; 64]> {
 mod tests {
     use super::*;
     use ed25519_dalek::{Signer, SigningKey};
+
+    /// RFC 8032 section 7.1 TEST 1 secret key.
+    const RFC8032_TEST1_SECRET: &str =
+        "9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60";
+    /// RFC 8032 section 7.1 TEST 1 public key.
+    const RFC8032_TEST1_PUBLIC: &str =
+        "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a";
+    /// RFC 8032 section 7.1 TEST 1 signature of the empty message.
+    const RFC8032_TEST1_SIG_EMPTY: &str = "e5564300c360ac729086e2cc806e828a84877f1eb8e5d974d873e065224901555fb8821590a33bacc61e39701cf9b46bd25bf5f0595bbe24655141438e7a100b";
+    /// `SHA-256(RFC8032_TEST1_PUBLIC)`, computed with ed25519-dalek 2 before
+    /// the upgrade to 3.
+    const PINNED_KEY_ID: &str = "21fe31dfa154a261626bf854046fd2271b7bed4b6abe45aa58877ef47f9721b9";
+    /// Ed25519 signature of the checkpoint blob built in
+    /// `pinned_vectors_are_unchanged`, computed with ed25519-dalek 2 before
+    /// the upgrade to 3 (Ed25519 signatures are deterministic).
+    const PINNED_CHECKPOINT_SIG: &str = "6699408a9d61250b5355f5859ff5012f0ebfa2e1eaea201db0cf5e25aac86b62501e6cfb8c6428a6f548feaf7166adc2e65aefeea2441e2a191cbd2bd74c2404";
+
+    /// Known-answer test: the RFC 8032 vector, the `key_id`, and the checkpoint
+    /// signature bytes are fixed constants, independent of the library under
+    /// test, and must verify through the crate's own verification path.
+    #[test]
+    fn pinned_vectors_are_unchanged() {
+        let secret: [u8; 32] = hex::decode(RFC8032_TEST1_SECRET).unwrap().try_into().unwrap();
+        let public: [u8; 32] = hex::decode(RFC8032_TEST1_PUBLIC).unwrap().try_into().unwrap();
+        let signing_key = SigningKey::from_bytes(&secret);
+
+        assert_eq!(signing_key.verifying_key().to_bytes(), public);
+        assert_eq!(hex::encode(signing_key.sign(b"").to_bytes()), RFC8032_TEST1_SIG_EMPTY);
+
+        let verifier = CheckpointVerifier::from_bytes(&public).unwrap();
+        let empty_sig: [u8; 64] = hex::decode(RFC8032_TEST1_SIG_EMPTY).unwrap().try_into().unwrap();
+        verifier.verify_message(b"", &empty_sig).unwrap();
+        let mut bad_sig = empty_sig;
+        bad_sig[0] ^= 1;
+        assert!(matches!(verifier.verify_message(b"", &bad_sig), Err(AtlError::SignatureInvalid)));
+
+        assert_eq!(hex::encode(compute_key_id(&public)), PINNED_KEY_ID);
+        assert_eq!(hex::encode(verifier.key_id()), PINNED_KEY_ID);
+
+        let mut checkpoint =
+            Checkpoint::new([0xAA; 32], 12345, 9_876_543_210, [0xBB; 32], [0; 64], [0; 32]);
+        let sig: [u8; 64] = hex::decode(PINNED_CHECKPOINT_SIG).unwrap().try_into().unwrap();
+        assert_eq!(signing_key.sign(&checkpoint.to_bytes()).to_bytes(), sig);
+        checkpoint.set_signature(sig, compute_key_id(&public));
+        checkpoint.verify(&verifier).unwrap();
+    }
 
     #[test]
     fn test_checkpoint_blob_size() {

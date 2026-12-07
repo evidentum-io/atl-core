@@ -2,3 +2,33 @@ msrv = "1.92.0"
 cognitive-complexity-threshold = 15
 too-many-arguments-threshold = 7
 type-complexity-threshold = 150
+
+# Duplicate crate versions that `clippy::multiple_crate_versions` reports, each
+# allowed individually. The lint itself stays enabled for everything else.
+#
+# RustCrypto two-line split: `ed25519-dalek` 3, `ecdsa` 0.17 and `p256`/`p384`
+# 0.14 pull the newer line of these crates, while `cms`, `x509-cert`,
+# `x509-tsp`, `der` 0.7, `rsa` and `sha1`/`sha2` 0.10 stay on the older line
+# (see the comment above the optional dependencies in Cargo.toml). Remove these
+# entries when stable cms 0.3 / x509-tsp 0.2 allow moving the whole stack.
+#
+# `hex-conservative` is a duplicate inside `bitcoin_hashes` 0.14 (optional
+# `bitcoin-ots` feature); remove it when `bitcoin_hashes` no longer pulls two
+# versions. `syn` 2 / 3 is a build-time duplicate: `serde_derive` is on syn 3
+# while `der_derive` is on syn 2; remove it when `der_derive` moves to syn 3.
+allowed-duplicate-crates = [
+    "block-buffer",
+    "const-oid",
+    "cpufeatures",
+    "crypto-common",
+    "der",
+    "digest",
+    "hex-conservative",
+    "hmac",
+    "pem-rfc7468",
+    "pkcs8",
+    "sha2",
+    "signature",
+    "spki",
+    "syn",
+]
