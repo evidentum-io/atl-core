@@ -1,6 +1,6 @@
 [package]
 name = "atl-core"
-version = "0.30.0"
+version = "0.31.0"
 edition = "2021"
 rust-version = "1.92.0"
 authors = ["Dmitrii Zatona <dmitrii@zatona.dev>"]
@@ -16,7 +16,7 @@ categories = ["cryptography", "data-structures"]
 [dependencies]
 # Core cryptographic dependencies (always required)
 sha2 = { version = "0.10", features = ["oid"] }
-ed25519-dalek = { version = "2", features = ["rand_core"] }
+ed25519-dalek = { version = "3", features = ["rand_core"] }
 serde = { version = "1", features = ["derive"] }
 # `float_roundtrip` is protocol-relevant, not a tuning knob. ATL hashes entry
 # metadata as SHA-256(JCS(metadata)), so the double a JSON number literal
@@ -27,7 +27,7 @@ serde = { version = "1", features = ["derive"] }
 # the correctly rounded parser, which is what RFC 8785 Section 3.2.2.3 requires
 # by building on IEEE 754 double precision. The floor is the version this was
 # verified against; the feature itself is much older.
-serde_json = { version = "1.0.151", features = ["float_roundtrip"] }
+serde_json = { version = "1.0.157", features = ["float_roundtrip"] }
 # ECMA-262 Section 7.1.12.1 `Number::toString`, which RFC 8785 Section 3.2.2.3
 # mandates verbatim ("including the Note 2 enhancement"). Rust's own `f64`
 # Display is *not* that algorithm: it never switches to exponential notation
@@ -46,10 +46,18 @@ subtle = "2"
 #
 # RFC 3161 / CMS / X.509 verification stack (pure Rust, RustCrypto `formats`
 # and `signatures` ecosystems -- no OpenSSL FFI, compatible with
-# `unsafe_code = "forbid"`). Pinned to the last stable (non-RC) release line
-# across the whole ecosystem so `der`/`spki`/`x509-cert` types are literally
-# the same types everywhere (no cross-version `Any`/`ObjectIdentifier`
-# conversions needed).
+# `unsafe_code = "forbid"`).
+#
+# Two RustCrypto release lines coexist here. `cms`, `x509-cert`, `x509-tsp`,
+# `der` and `spki` (via `x509-cert`) stay on the stable `der` 0.7 / `spki` 0.7
+# line, while `ecdsa`, `p256`, `p384` and `ed25519-dalek` are on the newer
+# line (`der` 0.8 / `spki` 0.8 / `signature` 3), because the older line carries
+# RUSTSEC-2026-0620 (curve25519-dalek) and RUSTSEC-2026-0387 (crypto-bigint).
+# The two lines never exchange typed values: the bridge is bytes only (the
+# DER-encoded `SubjectPublicKeyInfo`, the signature bytes and the digest bytes
+# are passed to the ECDSA code, which re-parses them with its own types).
+# `cms`/`x509-tsp`/`x509-cert` move to the newer line once stable cms 0.3 and
+# x509-tsp 0.2 are released; at that point this split goes away.
 x509-tsp = { version = "0.1", optional = true }
 cms = { version = "0.2", optional = true }
 x509-cert = { version = "0.2", optional = true }
@@ -58,10 +66,10 @@ spki = { version = "0.7", optional = true }
 const-oid = { version = "0.9", features = ["db"], optional = true }
 rsa = { version = "0.9", default-features = false, features = ["std", "pkcs5", "sha2"], optional = true }
 sha1 = { version = "0.10", features = ["oid"], optional = true }
-ecdsa = { version = "0.16", features = ["der", "pkcs8"], optional = true }
-p384 = { version = "0.13", features = ["ecdsa", "pkcs8"], optional = true }
-p256 = { version = "0.13", features = ["ecdsa", "pkcs8"], optional = true }
-signature = { version = "2", optional = true }
+ecdsa = { version = "0.17", features = ["der", "pkcs8"], optional = true }
+p384 = { version = "0.14", features = ["ecdsa", "pkcs8"], optional = true }
+p256 = { version = "0.14", features = ["ecdsa", "pkcs8"], optional = true }
+signature = { version = "3", optional = true }
 
 bitcoin_hashes = { version = "0.14", optional = true }
 

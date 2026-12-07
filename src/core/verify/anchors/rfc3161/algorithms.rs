@@ -6,7 +6,7 @@
 //! composite `shaNNNWithRSAEncryption` OIDs) and ECDSA on P-384 with a
 //! SHA-512 digest. ECDSA on P-256 is also implemented (RustCrypto gives it
 //! to us at no extra cost) even though it was not observed in the corpus and
-//! has no dedicated test fixture yet.
+//! has no real-token fixture (a unit test with a locally generated key covers it).
 //!
 //! **Not implemented**: P-521 and RSA-PSS. Neither OID resolves in
 //! [`resolve_digest`]/[`verify_signature`] below; a token using either is
@@ -342,6 +342,34 @@ mod tests {
 
     fn alg_id(oid: ObjectIdentifier) -> AlgorithmIdentifierOwned {
         AlgorithmIdentifierOwned { oid, parameters: None }
+    }
+
+    /// Positive and negative ECDSA P-256 verification through the same
+    /// entry point the CMS verifier uses: the key is a fixed test key, the
+    /// signature is a DER-encoded prehash signature over the SHA-256 digest.
+    #[test]
+    fn ecdsa_p256_signature_verifies_and_rejects_tampering() {
+        use const_oid::db::rfc5912::ECDSA_WITH_SHA_256;
+        use p256::ecdsa::SigningKey;
+        use p256::pkcs8::EncodePublicKey;
+        use sha2::{Digest, Sha256};
+
+        let signing_key = SigningKey::from_slice(&[7u8; 32]).unwrap();
+        let spki_der = signing_key.verifying_key().to_public_key_der().unwrap();
+        let spki = SubjectPublicKeyInfoOwned::from_der(spki_der.as_bytes()).unwrap();
+        let sig_alg = alg_id(ECDSA_WITH_SHA_256);
+
+        let content = b"signed content";
+        let digest = Sha256::digest(content);
+        let sig: ecdsa::Signature<p256::NistP256> =
+            ecdsa::signature::hazmat::PrehashSigner::sign_prehash(&signing_key, &digest).unwrap();
+        let sig_der = sig.to_der();
+
+        assert_eq!(verify_signature(&spki, &sig_alg, None, content, sig_der.as_bytes()), Ok(()));
+        assert_eq!(
+            verify_signature(&spki, &sig_alg, None, b"other content", sig_der.as_bytes()),
+            Err(SigVerifyError::SignatureInvalid)
+        );
     }
 
     /// `signatureAlgorithm` claims ECDSA, but the key is RSA: rejected
